@@ -1,0 +1,21 @@
+# 大型二进制文件
+*.exe
+*.dll
+
+# 调试输出
+debug_*.png
+extracted_images/
+
+# Python 缓存
+__pycache__/
+
+# 音频素材
+*.mp3
+
+# 旧工具资源
+鱼名.bmp
+钓鱼日志.ini
+Config.ini
+
+# 配置（含本地坐标，各机器不同）
+config.json
