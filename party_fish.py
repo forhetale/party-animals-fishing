@@ -6,6 +6,7 @@ XR-party v2 - Party Animals 自动钓鱼工具
 import time
 import json
 import os
+import random
 import threading
 import ctypes
 from ctypes import wintypes
@@ -429,6 +430,7 @@ class FishingBot:
         time.sleep(self.config["catch_wait"])
         self.mouse.click(0.1)
         time.sleep(self.config["cast_wait_after"])
+        time.sleep(random.uniform(0, 3))
         self.state = "CASTING"
         self._cast_start_time = time.time()
         self.mouse.hold_start()
@@ -549,13 +551,6 @@ class CalibrateWindow:
                                     font=("Microsoft YaHei", 10))
         elif self.step == 1:
             self.gauge_pos = (real_x, real_y)
-            self.step = 2
-            self.canvas.create_oval(canvas_x - 10, canvas_y - 10, canvas_x + 10, canvas_y + 10,
-                                    outline="lime", width=2)
-            self.canvas.create_text(canvas_x + 15, canvas_y, text="仪表盘", fill="lime",
-                                    font=("Microsoft YaHei", 10))
-            self.label.config(text="校准完成! 点击任意处关闭", fg="green")
-        elif self.step == 2:
             self.on_done(self.bait_pos, self.gauge_pos)
             self.win.destroy()
 
