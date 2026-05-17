@@ -35,7 +35,6 @@ DEFAULT_CONFIG = {
     "needle_left_threshold": -5,
     "click_interval": 0.05,
     "reel_loop_interval": 0.04,
-    "cast_hold_time": 1.0,
     "cast_wait_after": 0.5,
     "catch_wait": 1.5,
     "cast_length": 0,
@@ -378,8 +377,10 @@ class FishingBot:
         self.on_status(f"蓄力抛竿中... (已钓 {self.caught_count} 条)")
 
     def _tick_casting(self):
+        # 甩杆长度直接控制蓄力时间（毫秒转秒）
+        hold_time = max(self.config["cast_length"] / 1000.0, 0.05)
         elapsed = time.time() - self._cast_start_time
-        if elapsed >= self.config["cast_hold_time"]:
+        if elapsed >= hold_time:
             self.mouse.hold_stop()
             self.hold_active = False
             self.state = "WAITING"
