@@ -323,7 +323,6 @@ class FishingBot:
     def calibrate(self):
         self.bait.calibrate()
         self.bait.reset()
-        self.gauge.reset()
         self.catch.reset()
 
     def toggle(self):
@@ -391,7 +390,6 @@ class FishingBot:
     def _tick_waiting(self):
         if self.bait.detect():
             self.state = "REELING"
-            self.gauge.reset()
             self.catch.reset()
             self.hold_active = False
             self.mouse.click(self.config["click_interval"])
@@ -401,22 +399,9 @@ class FishingBot:
         if self.catch.detect():
             self._on_caught()
             return
-        needle_pos = self.gauge.detect_needle()
-        movement = self.gauge.get_movement()
-        if movement == "danger":
-            if self.hold_active:
-                self.mouse.hold_stop()
-                self.hold_active = False
-                time.sleep(0.03)
-            self.mouse.click(self.config["click_interval"])
-        elif movement == "safe":
-            if not self.hold_active:
-                self.mouse.hold_start()
-                self.hold_active = True
-        else:
-            if not self.hold_active:
-                self.mouse.hold_start()
-                self.hold_active = True
+        # 参考原版：按拉杆频率快速点按左键
+        interval = self.config["pull_frequency"] / 1000.0
+        self.mouse.click(max(interval, 0.05))
 
     def _on_caught(self):
         self.mouse.release_all()
@@ -510,14 +495,13 @@ class CalibrateWindow:
         self.bot = bot
         self.on_done = on_done
         self.capture = ScreenCapture()
-        self.step = 0
 
         self.win = tk.Toplevel(root)
         self.win.title("校准 - 点击截图中的位置")
         self.win.geometry("1280x720")
         self.win.attributes("-topmost", True)
 
-        self.label = tk.Label(self.win, text="步骤1: 点击【鱼饵数量数字】的位置",
+        self.label = tk.Label(self.win, text="点击【鱼饵数量数字】的位置",
                               font=("Microsoft YaHei", 12), fg="blue")
         self.label.pack(pady=5)
 
@@ -539,20 +523,8 @@ class CalibrateWindow:
     def _on_click(self, event):
         real_x = int(event.x * self.scale_x)
         real_y = int(event.y * self.scale_y)
-        canvas_x, canvas_y = event.x, event.y
-
-        if self.step == 0:
-            self.bait_pos = (real_x, real_y)
-            self.step = 1
-            self.label.config(text="步骤2: 点击【底部仪表盘中心】的位置")
-            self.canvas.create_oval(canvas_x - 10, canvas_y - 10, canvas_x + 10, canvas_y + 10,
-                                    outline="red", width=2)
-            self.canvas.create_text(canvas_x + 15, canvas_y, text="鱼饵", fill="red",
-                                    font=("Microsoft YaHei", 10))
-        elif self.step == 1:
-            self.gauge_pos = (real_x, real_y)
-            self.on_done(self.bait_pos, self.gauge_pos)
-            self.win.destroy()
+        self.on_done((real_x, real_y))
+        self.win.destroy()
 
 
 # ============================================================
@@ -574,27 +546,18 @@ class DebugWindow:
             from PIL import Image, ImageTk
             c = self.bot.capture
             b = self.bot.bait
-            g = self.bot.gauge
 
             bait_img = c.grab_point(b.cx, b.cy, b.w, b.h)
-            gauge_img = c.grab_point(g.cx, g.cy, g.w, g.h)
 
-            bait_big = cv2.resize(bait_img, (200, 180), interpolation=cv2.INTER_NEAREST)
+            bait_big = cv2.resize(bait_img, (400, 360), interpolation=cv2.INTER_NEAREST)
             bait_rgb = cv2.cvtColor(bait_big, cv2.COLOR_BGR2RGB)
             bait_photo = ImageTk.PhotoImage(Image.fromarray(bait_rgb))
-            self.canvas.create_image(10, 10, anchor="nw", image=bait_photo)
+            self.canvas.create_image(150, 70, anchor="nw", image=bait_photo)
             self._bait_photo = bait_photo
-            self.canvas.create_text(110, 200, text="鱼饵区域", font=("Microsoft YaHei", 10))
+            self.canvas.create_text(350, 440, text="鱼饵区域 (放大)", font=("Microsoft YaHei", 10))
 
-            gauge_big = cv2.resize(gauge_img, (600, 230), interpolation=cv2.INTER_NEAREST)
-            gauge_rgb = cv2.cvtColor(gauge_big, cv2.COLOR_BGR2RGB)
-            gauge_photo = ImageTk.PhotoImage(Image.fromarray(gauge_rgb))
-            self.canvas.create_image(10, 230, anchor="nw", image=gauge_photo)
-            self._gauge_photo = gauge_photo
-            self.canvas.create_text(310, 470, text="仪表盘区域", font=("Microsoft YaHei", 10))
-
-            info = f"状态: {self.bot.state} | 指针: {g.history[-3:] if g.history else '无'} | {g.get_movement()}"
-            self.canvas.create_text(350, 490, text=info, font=("Microsoft YaHei", 9), fill="yellow")
+            info = f"状态: {self.bot.state} | 钓到: {self.bot.caught_count} 条"
+            self.canvas.create_text(350, 470, text=info, font=("Microsoft YaHei", 9), fill="yellow")
             self.win.after(200, self._update)
         except Exception as e:
             self.canvas.create_text(350, 250, text=f"错误: {e}", fill="red")
@@ -782,14 +745,12 @@ class FishingGUI:
         self._fishing_var.set(False)
         CalibrateWindow(self.root, self.bot, self._on_cal_done)
 
-    def _on_cal_done(self, bait_pos, gauge_pos):
+    def _on_cal_done(self, bait_pos):
         self.config["bait_x"] = bait_pos[0]
         self.config["bait_y"] = bait_pos[1]
-        self.config["gauge_cx"] = gauge_pos[0]
-        self.config["gauge_cy"] = gauge_pos[1]
         self.bot.set_config(self.config)
         save_config(self.config)
-        self._status_text = f"校准完成! 鱼饵({bait_pos[0]},{bait_pos[1]}) 仪表盘({gauge_pos[0]},{gauge_pos[1]})"
+        self._status_text = f"校准完成! 鱼饵({bait_pos[0]},{bait_pos[1]})"
 
     def _open_debug(self):
         DebugWindow(self.root, self.bot)
